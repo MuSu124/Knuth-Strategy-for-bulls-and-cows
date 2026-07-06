@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1A2B 推演台 · Knuth Minimax</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy-950:#0c1526;
+    --navy-900:#152238;
+    --navy-800:#1c3049;
+    --navy-700:#25405f;
+    --paper:#ece4d3;
+    --paper-dim:#d8cdb6;
+    --ink:#1b2230;
+    --gold:#c9a227;
+    --gold-dim:#8a7220;
+    --teal:#4fa8a0;
+    --teal-dim:#356b66;
+    --off-white:#f4efe3;
+    --muted:#8a97ac;
+    --danger:#c0524a;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(201,162,39,0.07), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, rgba(79,168,160,0.08), transparent 60%),
+      var(--navy-950);
+    background-attachment:fixed;
+    color:var(--off-white);
+    font-family:'JetBrains Mono', monospace;
+    min-height:100vh;
+    padding:32px 16px 64px;
+  }
+  .wrap{max-width:980px;margin:0 auto;}
+
+  /* blueprint grid texture on header */
+  .blueprint{
+    position:relative;
+    border:1px solid var(--navy-700);
+    background:
+      linear-gradient(var(--navy-900), var(--navy-900)) padding-box,
+      repeating-linear-gradient(0deg, rgba(244,239,227,0.035) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, rgba(244,239,227,0.035) 0 1px, transparent 1px 28px);
+    border-radius:4px;
+    padding:28px 28px 22px;
+    margin-bottom:22px;
+  }
+  .eyebrow{
+    font-size:11px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--gold);
+    margin:0 0 10px;
+  }
+  h1{
+    font-family:'Spectral', serif;
+    font-weight:700;
+    font-size:clamp(26px,4vw,38px);
+    margin:0 0 8px;
+    color:var(--off-white);
+    letter-spacing:0.01em;
+  }
+  .sub{
+    color:var(--muted);
+    font-size:13.5px;
+    line-height:1.7;
+    max-width:640px;
+    margin:0;
+  }
+  .sub code{color:var(--paper);background:rgba(244,239,227,0.08);padding:1px 5px;border-radius:3px;}
+
+  /* tabs */
+  .tabs{display:flex;gap:2px;margin-bottom:20px;background:var(--navy-900);border:1px solid var(--navy-700);border-radius:6px;padding:4px;}
+  .tab{
+    flex:1;
+    text-align:center;
+    padding:11px 10px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:12.5px;
+    letter-spacing:0.03em;
+    color:var(--muted);
+    background:transparent;
+    border:none;
+    border-radius:4px;
+    cursor:pointer;
+    transition:background .18s ease, color .18s ease;
+  }
+  .tab.active{background:var(--navy-700);color:var(--off-white);}
+  .tab:hover:not(.active){color:var(--paper);}
+
+  .panel{
+    border:1px solid var(--navy-700);
+    background:var(--navy-900);
+    border-radius:6px;
+    padding:24px;
+    margin-bottom:20px;
+  }
+  .panel h2{
+    font-family:'Spectral',serif;
+    font-size:18px;
+    margin:0 0 4px;
+    color:var(--off-white);
+  }
+  .panel .hint{color:var(--muted);font-size:12.5px;margin:0 0 18px;line-height:1.6;}
+
+  /* digit tiles for input */
+  .digit-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+  .digit-btn{
+    width:44px;height:44px;
+    border-radius:5px;
+    border:1px solid var(--navy-700);
+    background:var(--navy-800);
+    color:var(--off-white);
+    font-family:'JetBrains Mono',monospace;
+    font-size:17px;
+    font-weight:600;
+    cursor:pointer;
+    transition:transform .12s ease, border-color .12s ease, background .12s ease;
+  }
+  .digit-btn:hover:not(:disabled){border-color:var(--gold);transform:translateY(-1px);}
+  .digit-btn:disabled{opacity:0.28;cursor:not-allowed;}
+  .digit-btn.picked{background:var(--gold);color:var(--ink);border-color:var(--gold);}
+
+  .slot-row{display:flex;gap:10px;align-items:center;margin-bottom:18px;}
+  .slot{
+    width:52px;height:60px;
+    border-radius:5px;
+    border:1.5px dashed var(--navy-700);
+    display:flex;align-items:center;justify-content:center;
+    font-family:'JetBrains Mono',monospace;
+    font-size:24px;font-weight:700;
+    color:var(--paper-dim);
+    background:rgba(236,228,211,0.03);
+  }
+  .slot.filled{border-style:solid;border-color:var(--gold);color:var(--off-white);background:rgba(201,162,39,0.08);}
+
+  .btn{
+    font-family:'JetBrains Mono',monospace;
+    font-size:13px;
+    letter-spacing:0.02em;
+    padding:11px 20px;
+    border-radius:5px;
+    border:1px solid var(--gold);
+    background:transparent;
+    color:var(--gold);
+    cursor:pointer;
+    transition:background .15s ease, color .15s ease;
+  }
+  .btn:hover:not(:disabled){background:var(--gold);color:var(--ink);}
+  .btn:disabled{opacity:0.3;cursor:not-allowed;}
+  .btn.secondary{border-color:var(--navy-700);color:var(--muted);}
+  .btn.secondary:hover:not(:disabled){background:var(--navy-700);color:var(--off-white);}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+
+  /* current AI guess display */
+  .guess-display{
+    display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+    padding:18px;
+    background:var(--navy-800);
+    border:1px solid var(--navy-700);
+    border-radius:6px;
+    margin-bottom:18px;
+  }
+  .guess-tiles{display:flex;gap:6px;}
+  .tile{
+    width:46px;height:52px;
+    background:var(--paper);
+    color:var(--ink);
+    border-radius:4px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:22px;font-weight:700;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.15);
+  }
+  .step-badge{
+    font-size:11px;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase;
+  }
+
+  select.fb-select{
+    font-family:'JetBrains Mono',monospace;
+    font-size:14px;
+    background:var(--navy-800);
+    color:var(--off-white);
+    border:1px solid var(--navy-700);
+    border-radius:5px;
+    padding:9px 10px;
+  }
+  .fb-group{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);}
+
+  /* ledger / history */
+  .ledger{border:1px solid var(--navy-700);background:var(--navy-900);border-radius:6px;overflow:hidden;}
+  .ledger-head{
+    display:grid;grid-template-columns:44px 1fr 110px 130px;
+    padding:12px 20px;
+    font-size:10.5px;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);
+    border-bottom:1px solid var(--navy-700);
+  }
+  .ledger-row{
+    display:grid;grid-template-columns:44px 1fr 110px 130px;
+    align-items:center;
+    padding:13px 20px;
+    border-bottom:1px solid rgba(37,64,95,0.5);
+    animation:fadeIn .35s ease;
+  }
+  .ledger-row:last-child{border-bottom:none;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+  .ledger-row .idx{color:var(--muted);font-size:12px;}
+  .ledger-row .code-tiles{display:flex;gap:5px;}
+  .mini-tile{
+    width:28px;height:32px;background:var(--paper);color:var(--ink);
+    border-radius:3px;display:flex;align-items:center;justify-content:center;
+    font-size:14px;font-weight:700;
+  }
+  .pegs{display:flex;gap:5px;align-items:center;}
+  .peg{width:9px;height:9px;border-radius:50%;}
+  .peg.gold{background:var(--gold);}
+  .peg.teal{background:var(--teal);}
+  .fb-text{font-size:13px;color:var(--paper);}
+  .fb-text .a{color:var(--gold);font-weight:700;}
+  .fb-text .b{color:var(--teal);font-weight:700;}
+  .remaining-text{font-size:12px;color:var(--muted);}
+  .empty-ledger{padding:30px 20px;color:var(--muted);font-size:13px;text-align:center;}
+
+  .win-banner{
+    margin-top:16px;
+    padding:16px 20px;
+    border-radius:6px;
+    border:1px solid var(--gold);
+    background:rgba(201,162,39,0.1);
+    color:var(--off-white);
+    font-size:14px;
+    display:none;
+  }
+  .win-banner.show{display:block;}
+  .win-banner b{color:var(--gold);}
+
+  .thinking{color:var(--muted);font-size:12.5px;display:none;align-items:center;gap:8px;}
+  .thinking.show{display:flex;}
+  .spinner{
+    width:12px;height:12px;border-radius:50%;
+    border:2px solid var(--navy-700);border-top-color:var(--gold);
+    animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .legend{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px;font-size:11.5px;color:var(--muted);}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+
+  footer{text-align:center;color:var(--muted);font-size:11px;margin-top:30px;letter-spacing:0.03em;}
+
+  @media (max-width:560px){
+    .ledger-head, .ledger-row{grid-template-columns:32px 1fr 90px;}
+    .ledger-head span:nth-child(4), .ledger-row .remaining-text{display:none;}
+    .guess-display{gap:12px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="blueprint">
+    <p class="eyebrow">Knuth Minimax Solver · 1A2B / Bulls &amp; Cows</p>
+    <h1>1A2B 推演台</h1>
+    <p class="sub">4 位互不重复的数字（0–9），基于你写的 <code>get_knuth_best_guess</code> minimax 策略。开局固定猜 <code>0123</code>，之后每一步都在全部 5040 种候选中挑选「最坏情况下剩余可能数最少」的那个猜测。</p>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-mode="ai">🤖 AI 猜你心里的数字</button>
+    <button class="tab" data-mode="human">🧑 你来猜 AI 的数字</button>
+  </div>
+
+  <!-- MODE: AI GUESSES -->
+  <div id="mode-ai">
+    <div class="panel">
+      <h2>第一步：想好一个 4 位不重复数字</h2>
+      <p class="hint">不用告诉我。每轮我会给出一个猜测，你如实反馈 A（位置数字都对）和 B（数字对但位置错）的数量，4A0B 即算猜中。</p>
+
+      <div class="guess-display">
+        <div>
+          <div class="step-badge" id="ai-step-badge">第 1 步</div>
+          <div class="guess-tiles" id="ai-guess-tiles"></div>
+        </div>
+        <div style="flex:1;min-width:180px;">
+          <div class="fb-group" style="margin-bottom:8px;">
+            A（位置对）
+            <select class="fb-select" id="sel-a"></select>
+            B（数字对位置错）
+            <select class="fb-select" id="sel-b"></select>
+          </div>
+          <div class="btn-row">
+            <button class="btn" id="btn-submit-fb">提交反馈</button>
+            <button class="btn secondary" id="btn-reset-ai">重新开始</button>
+          </div>
+        </div>
+      </div>
+      <div class="thinking" id="ai-thinking"><span class="spinner"></span> AI 正在从剩余候选中做 minimax 推演…</div>
+      <div class="win-banner" id="ai-win"></div>
+    </div>
+
+    <div class="ledger">
+      <div class="ledger-head"><span>#</span><span>猜测</span><span>反馈</span><span>剩余可能数</span></div>
+      <div id="ai-ledger-body"><div class="empty-ledger">还没有猜测记录</div></div>
+    </div>
+    <div class="legend">
+      <span><span class="peg gold"></span> A · 数字与位置都命中</span>
+      <span><span class="peg teal"></span> B · 数字存在但位置不对</span>
+    </div>
+  </div>
+
+  <!-- MODE: HUMAN GUESSES -->
+  <div id="mode-human" style="display:none;">
+    <div class="panel">
+      <h2>AI 已经想好一个 4 位不重复数字</h2>
+      <p class="hint">点击下方数字键拼出你的猜测，然后提交查看 A / B 反馈。目标：用最少的步数猜中。</p>
+
+      <div class="slot-row" id="human-slots"></div>
+      <div class="digit-row" id="human-digits"></div>
+      <div class="btn-row">
+        <button class="btn" id="btn-submit-guess" disabled>提交猜测</button>
+        <button class="btn secondary" id="btn-clear-guess">清空</button>
+        <button class="btn secondary" id="btn-reset-human">换一个新数字</button>
+      </div>
+      <div class="win-banner" id="human-win"></div>
+    </div>
+
+    <div class="ledger">
+      <div class="ledger-head"><span>#</span><span>猜测</span><span>反馈</span><span></span></div>
+      <div id="human-ledger-body"><div class="empty-ledger">还没有猜测记录</div></div>
+    </div>
+    <div class="legend">
+      <span><span class="peg gold"></span> A · 数字与位置都命中</span>
+      <span><span class="peg teal"></span> B · 数字存在但位置不对</span>
+    </div>
+  </div>
+
+  <footer>4 位不重复数字 · 候选空间共 5040 种 · 策略移植自你的 get_knuth_best_guess</footer>
+</div>
+
+<script>
+/* ---------- core 1A2B logic (ported from the Python source) ---------- */
+const DIGITS = "0123456789";
+
+function generateAllCodes(){
+  const codes = [];
+  function permute(prefix, used){
+    if(prefix.length === 4){ codes.push(prefix); return; }
+    for(const d of DIGITS){
+      if(!used.has(d)){
+        used.add(d);
+        permute(prefix+d, used);
+        used.delete(d);
+      }
+    }
+  }
+  permute("", new Set());
+  return codes;
+}
+
+function getFeedback(guess, secret){
+  let A = 0;
+  for(let i=0;i<4;i++) if(guess[i]===secret[i]) A++;
+  let hits = 0;
+  for(let i=0;i<4;i++) if(secret.includes(guess[i])) hits++;
+  const B = hits - A;
+  return `${A}A${B}B`;
+}
+
+function bestGuess(remainingArr, allCodes){
+  if(remainingArr.length === 1) return remainingArr[0];
+  const remainingSet = new Set(remainingArr);
+  let minMax = Infinity;
+  let bestList = [];
+  for(const guess of allCodes){
+    const counts = new Map();
+    for(const secret of remainingArr){
+      const fb = getFeedback(guess, secret);
+      counts.set(fb, (counts.get(fb)||0)+1);
+    }
+    let maxScore = 0;
+    for(const v of counts.values()) if(v>maxScore) maxScore = v;
+    if(maxScore < minMax){ minMax = maxScore; bestList = [guess]; }
+    else if(maxScore === minMax){ bestList.push(guess); }
+  }
+  for(const g of bestList) if(remainingSet.has(g)) return g;
+  return bestList[0];
+}
+
+const ALL_CODES = generateAllCodes(); // 5040 codes
+
+/* ================= MODE: AI GUESSES ================= */
+const aiState = {
+  remaining: null,
+  currentGuess: "0123",
+  step: 1,
+  history: [],
+  finished: false
+};
+
+function renderAiGuess(){
+  const tilesEl = document.getElementById('ai-guess-tiles');
+  tilesEl.innerHTML = aiState.currentGuess.split('').map(d=>`<div class="tile">${d}</div>`).join('');
+  document.getElementById('ai-step-badge').textContent = `第 ${aiState.step} 步`;
+}
+
+function populateSelects(){
+  const selA = document.getElementById('sel-a');
+  const selB = document.getElementById('sel-b');
+  selA.innerHTML = [0,1,2,3,4].map(n=>`<option value="${n}">${n}</option>`).join('');
+  selB.innerHTML = [0,1,2,3,4].map(n=>`<option value="${n}">${n}</option>`).join('');
+}
+
+function renderAiLedger(){
+  const body = document.getElementById('ai-ledger-body');
+  if(aiState.history.length===0){ body.innerHTML = '<div class="empty-ledger">还没有猜测记录</div>'; return; }
+  body.innerHTML = aiState.history.map((h,i)=>`
+    <div class="ledger-row">
+      <span class="idx">${i+1}</span>
+      <span class="code-tiles">${h.guess.split('').map(d=>`<span class="mini-tile">${d}</span>`).join('')}</span>
+      <span class="fb-text"><span class="a">${h.a}A</span><span class="b">${h.b}B</span></span>
+      <span class="remaining-text">${h.remaining} 种</span>
+    </div>
+  `).join('');
+}
+
+function resetAiGame(){
+  aiState.remaining = ALL_CODES.slice();
+  aiState.currentGuess = "0123";
+  aiState.step = 1;
+  aiState.history = [];
+  aiState.finished = false;
+  document.getElementById('ai-win').classList.remove('show');
+  document.getElementById('btn-submit-fb').disabled = false;
+  renderAiGuess();
+  renderAiLedger();
+}
+
+document.getElementById('btn-submit-fb').addEventListener('click', async ()=>{
+  if(aiState.finished) return;
+  const a = parseInt(document.getElementById('sel-a').value,10);
+  const b = parseInt(document.getElementById('sel-b').value,10);
+  const fb = `${a}A${b}B`;
+  const guess = aiState.currentGuess;
+
+  aiState.remaining = aiState.remaining.filter(code => getFeedback(guess, code) === fb);
+
+  if(fb === "4A0B"){
+    aiState.history.push({guess, a, b, remaining: aiState.remaining.length});
+    renderAiLedger();
+    aiState.finished = true;
+    document.getElementById('btn-submit-fb').disabled = true;
+    const banner = document.getElementById('ai-win');
+    banner.innerHTML = `🎉 猜中了！总共用了 <b>${aiState.step}</b> 步。`;
+    banner.classList.add('show');
+    return;
+  }
+
+  if(aiState.remaining.length === 0){
+    const banner = document.getElementById('ai-win');
+    banner.innerHTML = `⚠️ 没有符合这些反馈的候选数字了，反馈可能填错了，请「重新开始」。`;
+    banner.classList.add('show');
+    document.getElementById('btn-submit-fb').disabled = true;
+    return;
+  }
+
+  aiState.history.push({guess, a, b, remaining: aiState.remaining.length});
+  renderAiLedger();
+  aiState.step++;
+
+  document.getElementById('ai-thinking').classList.add('show');
+  document.getElementById('btn-submit-fb').disabled = true;
+  await new Promise(r=>setTimeout(r,10)); // let spinner paint before heavy loop
+  aiState.currentGuess = bestGuess(aiState.remaining, ALL_CODES);
+  document.getElementById('ai-thinking').classList.remove('show');
+  document.getElementById('btn-submit-fb').disabled = false;
+  renderAiGuess();
+});
+
+document.getElementById('btn-reset-ai').addEventListener('click', resetAiGame);
+
+/* ================= MODE: HUMAN GUESSES ================= */
+const humanState = {
+  secret: null,
+  currentInput: [],
+  history: [],
+  finished: false
+};
+
+function randomSecret(){
+  return ALL_CODES[Math.floor(Math.random()*ALL_CODES.length)];
+}
+
+function renderHumanDigits(){
+  const el = document.getElementById('human-digits');
+  el.innerHTML = DIGITS.split('').map(d=>{
+    const used = humanState.currentInput.includes(d);
+    const disabled = used || humanState.currentInput.length>=4 || humanState.finished;
+    return `<button class="digit-btn ${used?'picked':''}" data-digit="${d}" ${disabled&&!used?'disabled':''}>${d}</button>`;
+  }).join('');
+  el.querySelectorAll('.digit-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const d = btn.getAttribute('data-digit');
+      if(humanState.currentInput.includes(d)){
+        humanState.currentInput = humanState.currentInput.filter(x=>x!==d);
+      } else if(humanState.currentInput.length<4){
+        humanState.currentInput.push(d);
+      }
+      renderHumanDigits();
+      renderHumanSlots();
+    });
+  });
+}
+
+function renderHumanSlots(){
+  const el = document.getElementById('human-slots');
+  const slots = [0,1,2,3].map(i=>{
+    const d = humanState.currentInput[i];
+    return `<div class="slot ${d?'filled':''}">${d?d:''}</div>`;
+  }).join('');
+  el.innerHTML = slots;
+  document.getElementById('btn-submit-guess').disabled = humanState.currentInput.length!==4 || humanState.finished;
+}
+
+function renderHumanLedger(){
+  const body = document.getElementById('human-ledger-body');
+  if(humanState.history.length===0){ body.innerHTML = '<div class="empty-ledger">还没有猜测记录</div>'; return; }
+  body.innerHTML = humanState.history.map((h,i)=>`
+    <div class="ledger-row">
+      <span class="idx">${i+1}</span>
+      <span class="code-tiles">${h.guess.split('').map(d=>`<span class="mini-tile">${d}</span>`).join('')}</span>
+      <span class="fb-text"><span class="a">${h.a}A</span><span class="b">${h.b}B</span></span>
+      <span></span>
+    </div>
+  `).join('');
+}
+
+function resetHumanGame(){
+  humanState.secret = randomSecret();
+  humanState.currentInput = [];
+  humanState.history = [];
+  humanState.finished = false;
+  document.getElementById('human-win').classList.remove('show');
+  renderHumanDigits();
+  renderHumanSlots();
+  renderHumanLedger();
+}
+
+document.getElementById('btn-clear-guess').addEventListener('click', ()=>{
+  humanState.currentInput = [];
+  renderHumanDigits();
+  renderHumanSlots();
+});
+
+document.getElementById('btn-submit-guess').addEventListener('click', ()=>{
+  if(humanState.currentInput.length!==4 || humanState.finished) return;
+  const guess = humanState.currentInput.join('');
+  const fb = getFeedback(guess, humanState.secret);
+  const [a,b] = [parseInt(fb[0],10), parseInt(fb[2],10)];
+  humanState.history.push({guess, a, b});
+  renderHumanLedger();
+
+  if(fb === "4A0B"){
+    humanState.finished = true;
+    const banner = document.getElementById('human-win');
+    banner.innerHTML = `🎉 猜中了！用了 <b>${humanState.history.length}</b> 步。答案是 <b>${humanState.secret}</b>。`;
+    banner.classList.add('show');
+  }
+  humanState.currentInput = [];
+  renderHumanDigits();
+  renderHumanSlots();
+});
+
+document.getElementById('btn-reset-human').addEventListener('click', resetHumanGame);
+
+/* ================= TAB SWITCHING ================= */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    const mode = tab.getAttribute('data-mode');
+    document.getElementById('mode-ai').style.display = mode==='ai' ? 'block':'none';
+    document.getElementById('mode-human').style.display = mode==='human' ? 'block':'none';
+  });
+});
+
+/* ================= INIT ================= */
+populateSelects();
+resetAiGame();
+resetHumanGame();
+</script>
+</body>
+</html>
